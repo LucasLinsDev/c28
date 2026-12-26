@@ -46,6 +46,7 @@ pre{background:var(--card);padding:10px;border-radius:8px;height:260px;overflow:
 <p>Papel de parede (prévia): <input type="file" id="foto" accept="image/*"></p>
 <input id="txt" maxlength="80" value="Olá do C28!" style="width:100%;box-sizing:border-box;padding:12px;background:var(--card);color:#dff;border:1px solid var(--m);border-radius:8px;font:inherit">
 <button id="env">Enviar notificação</button>
+<button id="direto">Enviar direto ao relógio (Bluetooth)</button>
 <p>Registro (serviços e dados do relógio):</p>
 <pre id="log"></pre>
 </main>
@@ -156,6 +157,32 @@ $('baixar').onclick=()=>{
     const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='personagem-c28.png';a.click();
   };
   img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+};
+
+// Protocolo Moyoung (Da Fit / COLMI Fit): FE EA, tamanho, comando 0x41, tipo, texto
+$('direto').onclick=async()=>{
+  try{
+    if(!dev?.gatt.connected){log('Toque primeiro em Conectar relógio');return}
+    const srv=await dev.gatt.getPrimaryServices();
+    const moy=srv.find(x=>x.uuid===full('feea'));
+    if(!moy){log('Este relógio não tem o serviço feea. Envie o Registro para adaptar.');return}
+    let v2=false;
+    try{
+      const info=await dev.gatt.getPrimaryService(full('180a'));
+      const m=await (await info.getCharacteristic(full('2a29'))).readValue();
+      v2=new TextDecoder().decode(m).includes('V2');
+    }catch(e){}
+    const texto=new TextEncoder().encode($('txt').value);
+    const n=texto.length+6;
+    const pac=new Uint8Array([0xfe,0xea,v2?0x20+(n>>8):0x10,n&255,0x41,1,...texto]);
+    const c=await moy.getCharacteristic(full('fee2'));
+    for(let i=0;i<pac.length;i+=20){
+      const parte=pac.slice(i,i+20);
+      if(c.properties.writeWithoutResponse) await c.writeValueWithoutResponse(parte);
+      else await c.writeValueWithResponse(parte);
+    }
+    log('Enviado ao relógio: '+hex(pac));
+  }catch(e){log('Erro: '+e.message)}
 };
 </script>
 </body>
