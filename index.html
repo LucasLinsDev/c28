@@ -27,6 +27,14 @@ pre{background:var(--card);padding:10px;border-radius:8px;height:260px;overflow:
 <div class="card">Bateria<div class="v" id="bat">--</div></div>
 <div class="card">Batimentos<div class="v" id="hr">--</div></div>
 </div>
+<h2>Enviar para a tela</h2>
+<div id="tela" style="width:220px;height:265px;margin:10px auto;border:8px solid #222;border-radius:44px;box-shadow:0 0 20px var(--c);background:#000 center/cover;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:18px 10px;box-sizing:border-box;text-shadow:0 0 6px #000">
+<div id="hora" style="font-size:2.6em;color:#fff"></div>
+<div id="msg" style="background:#000c;border:1px solid var(--c);border-radius:12px;padding:8px;width:100%;box-sizing:border-box;text-align:center;word-break:break-word;max-height:140px;overflow:hidden" hidden></div>
+</div>
+<p>Papel de parede (prévia): <input type="file" id="foto" accept="image/*"></p>
+<input id="txt" maxlength="80" value="Olá do C28!" style="width:100%;box-sizing:border-box;padding:12px;background:var(--card);color:#dff;border:1px solid var(--m);border-radius:8px;font:inherit">
+<button id="env">Enviar notificação</button>
 <p>Registro (serviços e dados do relógio):</p>
 <pre id="log"></pre>
 </main>
@@ -69,6 +77,21 @@ $('on').onclick=async()=>{
       }
     }
   }catch(e){log('Erro: '+e.message);if(!dev?.gatt.connected)fim()}
+};
+const relogio=()=>$('hora').textContent=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+relogio();setInterval(relogio,1000);
+$('foto').onchange=e=>{const f=e.target.files[0];if(f)$('tela').style.backgroundImage='url('+URL.createObjectURL(f)+')'};
+let some;
+$('env').onclick=async()=>{
+  $('msg').textContent=$('txt').value;$('msg').hidden=false;
+  clearTimeout(some);some=setTimeout(()=>$('msg').hidden=true,6000);
+  try{
+    if(await Notification.requestPermission()!=='granted'){log('Permissão de notificação negada');return}
+    await navigator.serviceWorker.register('sw.js');
+    const reg=await navigator.serviceWorker.ready;
+    await reg.showNotification('C28 Fit',{body:$('txt').value,tag:'c28',renotify:true});
+    log('Notificação enviada');
+  }catch(e){log('Erro: '+e.message)}
 };
 $('off').onclick=()=>dev?.gatt.disconnect();
 </script>
