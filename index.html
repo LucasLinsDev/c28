@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C28 Fit Link</title>
+<style>
+:root{color-scheme:dark;--c:#00f0ff;--m:#ff2bd6;--bg:#07070f;--card:#10101e}
+body{margin:0;padding:16px;background:var(--bg);color:#dff;font-family:ui-monospace,monospace}
+main{max-width:520px;margin:auto}
+h1{color:var(--c);text-shadow:0 0 12px var(--c)}
+button{width:100%;padding:14px;margin:6px 0;border:1px solid var(--c);border-radius:8px;background:transparent;color:var(--c);font:inherit;box-shadow:0 0 10px #00f0ff55}
+button:disabled{opacity:.35}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:var(--card);border:1px solid var(--m);border-radius:10px;padding:12px;text-align:center}
+.v{font-size:2.2em;color:var(--m);text-shadow:0 0 10px var(--m)}
+pre{background:var(--card);padding:10px;border-radius:8px;height:260px;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>C28 FIT // LINK</h1>
+<p id="st">Desconectado</p>
+<button id="on">Conectar relógio</button>
+<button id="off" disabled>Desconectar</button>
+<div class="g">
+<div class="card">Bateria<div class="v" id="bat">--</div></div>
+<div class="card">Batimentos<div class="v" id="hr">--</div></div>
+</div>
+<p>Registro (serviços e dados do relógio):</p>
+<pre id="log"></pre>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const log=t=>{$('log').textContent+=t+'\n';$('log').scrollTop=1e9};
+const full=n=>'0000'+n+'-0000-1000-8000-00805f9b34fb';
+// O navegador só mostra os serviços listados aqui
+const SERVICOS=['180a','180d','180f','1800','1801','fee7','feea','ff00','ffd0','ffe0','fff0'].map(full)
+  .concat(['6e400001-b5a3-f393-e0a9-e50e24dcca9e','6e40fff0-b5a3-f393-e0a9-e50e24dcca9e']);
+let dev;
+const hex=v=>[...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)].map(b=>b.toString(16).padStart(2,'0')).join(' ');
+function receber(uuid,v){
+  log(uuid.slice(0,8)+' → '+hex(v));
+  if(uuid===full('2a19')) $('bat').textContent=v.getUint8(0)+'%';
+  if(uuid===full('2a37')) $('hr').textContent=(v.getUint8(0)&1)?v.getUint16(1,true):v.getUint8(1);
+}
+function fim(){$('st').textContent='Desconectado';$('on').disabled=false;$('off').disabled=true}
+$('on').onclick=async()=>{
+  if(!navigator.bluetooth){log('Sem Web Bluetooth. Use o Chrome (Android/PC) em https ou localhost.');return}
+  try{
+    dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERVICOS});
+    dev.addEventListener('gattserverdisconnected',fim);
+    $('st').textContent='Conectando...';
+    const gatt=await dev.gatt.connect();
+    $('st').textContent='Conectado: '+(dev.name||'sem nome');
+    $('on').disabled=true;$('off').disabled=false;
+    for(const s of await gatt.getPrimaryServices()){
+      log('Serviço '+s.uuid);
+      for(const c of await s.getCharacteristics()){
+        const p=c.properties;
+        log('  '+c.uuid.slice(0,8)+' ['+['read','write','notify','indicate'].filter(k=>p[k]).join(',')+']');
+        try{
+          if(p.notify||p.indicate){
+            c.addEventListener('characteristicvaluechanged',e=>receber(c.uuid,e.target.value));
+            await c.startNotifications();
+          }
+          if(p.read) receber(c.uuid,await c.readValue());
+        }catch(e){log('  (bloqueado: '+e.message+')')}
+      }
+    }
+  }catch(e){log('Erro: '+e.message);if(!dev?.gatt.connected)fim()}
+};
+$('off').onclick=()=>dev?.gatt.disconnect();
+</script>
+</body>
+</html>
