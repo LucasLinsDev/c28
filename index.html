@@ -30,8 +30,19 @@ pre{background:var(--card);padding:10px;border-radius:8px;height:260px;overflow:
 <h2>Enviar para a tela</h2>
 <div id="tela" style="width:220px;height:265px;margin:10px auto;border:8px solid #222;border-radius:44px;box-shadow:0 0 20px var(--c);background:#000 center/cover;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:18px 10px;box-sizing:border-box;text-shadow:0 0 6px #000">
 <div id="hora" style="font-size:2.6em;color:#fff"></div>
+<svg id="pet" viewBox="0 0 120 110" width="140">
+<path d="M25 35L20 6L48 22M95 35L100 6L72 22" fill="#10101e" stroke="#ff2bd6" stroke-width="3"/>
+<ellipse cx="60" cy="62" rx="48" ry="42" fill="#10101e" stroke="#00f0ff" stroke-width="3"/>
+<ellipse class="olho" cx="42" cy="52" rx="7" ry="9" fill="#00f0ff"/><ellipse class="olho" cx="78" cy="52" rx="7" ry="9" fill="#00f0ff"/>
+<ellipse id="boca" cx="60" cy="78" rx="10" ry="2" fill="#ff2bd6"/>
+</svg>
 <div id="msg" style="background:#000c;border:1px solid var(--c);border-radius:12px;padding:8px;width:100%;box-sizing:border-box;text-align:center;word-break:break-word;max-height:140px;overflow:hidden" hidden></div>
 </div>
+<p id="vida"></p>
+<button id="falar">Falar o texto</button>
+<button id="mic">Ligar microfone (lip sync)</button>
+<div class="g"><button id="comer">Alimentar</button><button id="brincar">Brincar</button></div>
+<button id="baixar">Baixar personagem para o relógio</button>
 <p>Papel de parede (prévia): <input type="file" id="foto" accept="image/*"></p>
 <input id="txt" maxlength="80" value="Olá do C28!" style="width:100%;box-sizing:border-box;padding:12px;background:var(--card);color:#dff;border:1px solid var(--m);border-radius:8px;font:inherit">
 <button id="env">Enviar notificação</button>
@@ -94,6 +105,58 @@ $('env').onclick=async()=>{
   }catch(e){log('Erro: '+e.message)}
 };
 $('off').onclick=()=>dev?.gatt.disconnect();
+
+// Bichinho: boca, piscar e necessidades
+let falando=false,analise,dados,fome=80,humor=80;
+function boca(){
+  let a=0;
+  if(falando) a=Math.random();
+  else if(analise){
+    analise.getByteTimeDomainData(dados);
+    a=Math.min(1,Math.sqrt(dados.reduce((t,v)=>t+(v-128)**2,0)/dados.length)/30);
+  }
+  $('boca').setAttribute('ry',2+a*11);
+}
+setInterval(boca,90);
+setInterval(()=>{const o=document.querySelectorAll('.olho');o.forEach(e=>e.setAttribute('ry',1));setTimeout(()=>o.forEach(e=>e.setAttribute('ry',9)),150)},3500);
+const vida=()=>$('vida').textContent='Comida '+fome+'% | Humor '+humor+'%'+(fome<30?' | Estou com fome!':humor<30?' | Brinca comigo!':'');
+vida();
+setInterval(()=>{fome=Math.max(0,fome-2);humor=Math.max(0,humor-1);vida()},10000);
+$('comer').onclick=()=>{fome=Math.min(100,fome+20);vida()};
+$('brincar').onclick=()=>{humor=Math.min(100,humor+20);vida()};
+$('falar').onclick=()=>{
+  if(!window.speechSynthesis){log('Este navegador não tem voz');return}
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance($('txt').value);u.lang='pt-BR';
+  u.onstart=()=>falando=true;u.onend=u.onerror=()=>falando=false;
+  speechSynthesis.speak(u);
+};
+$('mic').onclick=async()=>{
+  try{
+    const som=await navigator.mediaDevices.getUserMedia({audio:true});
+    const ctx=new AudioContext();analise=ctx.createAnalyser();
+    dados=new Uint8Array(analise.fftSize);
+    ctx.createMediaStreamSource(som).connect(analise);
+    $('mic').disabled=true;
+  }catch(e){log('Microfone: '+e.message)}
+};
+
+// Gera um PNG parado do personagem para usar como mostrador
+$('baixar').onclick=()=>{
+  const svg=$('pet').cloneNode(true);
+  svg.setAttribute('xmlns','http://www.w3.org/2000/svg');
+  svg.setAttribute('width',360);svg.setAttribute('height',330);
+  svg.querySelector('#boca').setAttribute('ry',6);
+  svg.querySelectorAll('.olho').forEach(e=>e.setAttribute('ry',9));
+  const img=new Image();
+  img.onload=()=>{
+    const c=document.createElement('canvas');c.width=410;c.height=502;
+    const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,410,502);
+    x.drawImage(img,25,120);
+    const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='personagem-c28.png';a.click();
+  };
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+};
 </script>
 </body>
 </html>
