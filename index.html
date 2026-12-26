@@ -21,6 +21,8 @@ pre{background:var(--card);padding:10px;border-radius:8px;height:260px;overflow:
 <main>
 <h1>C28 FIT // LINK</h1>
 <p id="st">Desconectado</p>
+<button id="jarvis" style="border-color:var(--m);color:var(--m);font-size:1.2em">◉ JARVIS: falar comando</button>
+<p id="ouvi">Diga: "avisa reunião agora", "que horas são" ou "bateria"</p>
 <button id="on">Conectar relógio</button>
 <button id="off" disabled>Desconectar</button>
 <div class="g">
@@ -183,6 +185,33 @@ $('direto').onclick=async()=>{
     }
     log('Enviado ao relógio: '+hex(pac));
   }catch(e){log('Erro: '+e.message)}
+};
+
+// Modo Jarvis: ouve um comando, responde em voz alta e envia ao relógio
+function responder(frase,paraRelogio){
+  $('txt').value=frase;$('msg').textContent=frase;$('msg').hidden=false;
+  setTimeout(()=>$('msg').hidden=true,6000);
+  $('falar').click();
+  if(paraRelogio&&dev?.gatt.connected) $('direto').click();
+}
+$('jarvis').onclick=()=>{
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!R){$('ouvi').textContent='Sem reconhecimento de voz. Use o Chrome.';return}
+  const r=new R();r.lang='pt-BR';
+  r.onstart=()=>$('ouvi').textContent='Ouvindo...';
+  r.onerror=e=>$('ouvi').textContent='Erro no microfone: '+e.error;
+  r.onresult=e=>{
+    const t=e.results[0][0].transcript, m=t.toLowerCase();
+    $('ouvi').textContent='Você disse: '+t;
+    const aviso=t.match(/avis[ae]r?[:, ]+(.+)/i);
+    if(aviso) responder(aviso[1],true);
+    else if(m.includes('hora')) responder('Agora são '+$('hora').textContent,true);
+    else if(m.includes('bateria')) responder($('bat').textContent==='--'?'Ainda não li a bateria do relógio':'Bateria em '+$('bat').textContent,true);
+    else if(m.includes('comer')||m.includes('aliment')){$('comer').click();responder('Obrigado pela comida')}
+    else if(m.includes('brinca')){$('brincar').click();responder('Vamos brincar')}
+    else responder('Não entendi o comando');
+  };
+  r.start();
 };
 </script>
 </body>
